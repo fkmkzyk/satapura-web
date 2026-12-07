@@ -377,7 +377,7 @@
   </footer>
 
   <script>
-    var APP_VERSION = '2026-11-15-v1';
+    var APP_VERSION = '2026-12-07-v1';
     // Cloudflare の検索 API。キーワードを送り、一致した分（最大30件）だけ受け取る
     var SEARCH_API_URL = 'https://satapura-search.fkmkzyk.workers.dev';
     var SERVER_CACHE_KEY = 'satapura_search_latest_v1';
@@ -444,7 +444,9 @@
         .then(function(html) {
           var m = html.match(/var\s+APP_VERSION\s*=\s*'([^']+)'/);
           if (m && m[1] && m[1] !== APP_VERSION) {
-            location.replace(location.pathname + '?_v=' + encodeURIComponent(m[1]) + '&_t=' + Date.now());
+            var q = getUrlKeyword();
+            location.replace(location.pathname + '?_v=' + encodeURIComponent(m[1]) + '&_t=' + Date.now() +
+              (q ? '&q=' + encodeURIComponent(q) : ''));
           }
         })
         .catch(function() {});
@@ -455,7 +457,17 @@
       location.replace(location.pathname + '?_t=' + Date.now());
     }
 
+    // ?q=キーワード 付きで開かれたとき（AI の回答の出典リンクなど）は、その語で検索した状態にする
+    function getUrlKeyword() {
+      try { return (new URLSearchParams(location.search).get('q') || '').trim().slice(0, 100); } catch (e) { return ''; }
+    }
+
     window.onload = function() {
+      var urlKeyword = getUrlKeyword();
+      if (urlKeyword) {
+        document.getElementById('instantInput').value = urlKeyword;
+        document.getElementById('clearBtn').style.display = 'block';
+      }
       // 前回の最新30件があれば先に表示し、裏で最新を取り直す
       try {
         var latest = JSON.parse(localStorage.getItem(SERVER_CACHE_KEY) || 'null');
