@@ -211,6 +211,15 @@
       color: #fff;
       border-color: var(--primary);
     }
+    .chip-toggle.active {
+      background: #0f766e;
+      border-color: #0f766e;
+    }
+    .hidden-items-note {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 6px;
+    }
     .ranking-card {
       background: var(--card);
       border-radius: 12px;
@@ -361,6 +370,7 @@
           <button class="chip active" onclick="setFilterMode('all', this)">すべて表示</button>
           <button class="chip" onclick="setFilterMode('rank1', this)">🥇 1位のみ</button>
           <button class="chip" onclick="setFilterMode('satademy', this)">🏆 サタデミー賞</button>
+          <button id="matchOnlyChip" class="chip chip-toggle" onclick="toggleMatchOnly()" style="display:none;" title="検索ワードに一致した商品だけを表示します">🔍 一致した商品だけ</button>
           <button class="chip" onclick="quickKeyword('無印良品')">無印良品</button>
           <button class="chip" onclick="quickKeyword('カルディ')">カルディ</button>
           <button class="chip" onclick="quickKeyword('カレー')">カレー</button>
@@ -377,7 +387,7 @@
   </footer>
 
   <script>
-    var APP_VERSION = '2026-12-07-v1';
+    var APP_VERSION = '2026-12-09-v1';
     // Cloudflare の検索 API。キーワードを送り、一致した分（最大30件）だけ受け取る
     var SEARCH_API_URL = 'https://satapura-search.fkmkzyk.workers.dev';
     var SERVER_CACHE_KEY = 'satapura_search_latest_v1';
@@ -386,6 +396,10 @@
     var searchTimer = null;
     var allRankings = [];
     var currentFilterMode = 'all';
+    // 「一致した商品だけ」：検索ワードに一致した商品だけを各ランキングに残す（オン/オフは端末に保存）
+    var MATCH_ONLY_KEY = 'satapura_match_only_v1';
+    var matchOnly = false;
+    try { matchOnly = localStorage.getItem(MATCH_ONLY_KEY) === '1'; } catch (e) {}
     // キーワード未入力で開いたときに表示する放送回の数（直近◯週分）
     var INITIAL_WEEKS = 3;
 
@@ -505,6 +519,17 @@
       trackEvent('select_filter', { filter_mode: mode });
     }
 
+    function toggleMatchOnly() {
+      matchOnly = !matchOnly;
+      try { localStorage.setItem(MATCH_ONLY_KEY, matchOnly ? '1' : '0'); } catch (e) {}
+      renderInstantResults();
+      trackEvent('toggle_match_only', { enabled: matchOnly });
+    }
+
+    function itemMatchesKeyword(it, kw) {
+      return normalizeClient(it.brand + ' ' + it.name + ' ' + it.price).indexOf(kw) !== -1;
+    }
+
     function quickKeyword(kw) {
       var input = document.getElementById('instantInput');
       input.value = kw;
@@ -548,6 +573,10 @@
     function renderInstantResults() {
       var kw = normalizeClient(document.getElementById('instantInput').value);
       var container = document.getElementById('resultsList');
+      var matchChip = document.getElementById('matchOnlyChip');
+      matchChip.style.display = kw ? '' : 'none';
+      matchChip.classList.toggle('active', matchOnly);
+      var useMatchOnly = matchOnly && !!kw;
 
       var filtered = allRankings.filter(function(r) {
         if (currentFilterMode === 'satademy' && !r.isSatademy) return false;
@@ -584,6 +613,15 @@
         var items = r.items.filter(function(it) {
           return currentFilterMode === 'rank1' ? it.rank === 1 : true;
         });
+        // 一致した商品だけ：テーマ名だけで一致した回（商品に一致なし）は全商品をそのまま出す
+        var hiddenCount = 0;
+        if (useMatchOnly) {
+          var matched = items.filter(function(it) { return itemMatchesKeyword(it, kw); });
+          if (matched.length > 0) {
+            hiddenCount = items.length - matched.length;
+            items = matched;
+          }
+        }
 
         var itemsHtml = items.map(function(it) {
           var productUrl = getProductLinkUrl(it);
@@ -614,6 +652,7 @@
           '</div>' +
           criteriaHtml +
           '<ul class="item-list">' + itemsHtml + '</ul>' +
+          (hiddenCount > 0 ? '<div class="hidden-items-note">ほか' + hiddenCount + '商品は非表示</div>' : '') +
           '</div>';
       }).join('');
 
